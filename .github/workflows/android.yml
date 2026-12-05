@@ -1,0 +1,63 @@
+name: Chess Arena Android CI
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Find and extract game ZIP
+        run: |
+          ZIP=$(find . -maxdepth 1 -type f -iname 'chess_arena*.zip' | head -n 1)
+          if [ -z "$ZIP" ]; then
+            echo "Game ZIP not found"
+            exit 1
+          fi
+          unzip -q "$ZIP" -d extracted
+          cd extracted/chess_arena
+          echo "PROJECT_DIR=$PWD" >> "$GITHUB_ENV"
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate Android folder
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: bash tool/bootstrap_android.sh
+
+      - name: Install dependencies
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: flutter pub get
+
+      - name: Analyze
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: flutter analyze --no-fatal-infos
+
+      - name: Run tests
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: flutter test --reporter expanded
+
+      - name: Build APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: flutter build apk --release
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: chess-arena-apk
+          path: ${{ env.PROJECT_DIR }}/build/app/outputs/flutter-apk/app-release.apk
